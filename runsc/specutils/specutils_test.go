@@ -382,6 +382,113 @@ func TestSeccomp(t *testing.T) {
 	}
 }
 
+func TestSandboxRuntime(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		annotations map[string]string
+		wantRuntime string
+	}{
+		{
+			name:        "no annotation",
+			annotations: nil,
+			wantRuntime: "",
+		},
+		{
+			name:        "empty annotations",
+			annotations: map[string]string{},
+			wantRuntime: "",
+		},
+		{
+			name: "gvisor runtime",
+			annotations: map[string]string{
+				SandboxRuntimeAnnotation: SandboxRuntimeGVisor,
+			},
+			wantRuntime: SandboxRuntimeGVisor,
+		},
+		{
+			name: "firecracker runtime",
+			annotations: map[string]string{
+				SandboxRuntimeAnnotation: SandboxRuntimeFirecracker,
+			},
+			wantRuntime: SandboxRuntimeFirecracker,
+		},
+		{
+			name: "other runtime",
+			annotations: map[string]string{
+				SandboxRuntimeAnnotation: "other-runtime",
+			},
+			wantRuntime: "other-runtime",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := &specs.Spec{Annotations: tc.annotations}
+			got := SandboxRuntime(spec)
+			if got != tc.wantRuntime {
+				t.Errorf("SandboxRuntime() = %q, want %q", got, tc.wantRuntime)
+			}
+		})
+	}
+}
+
+func TestValidateSandboxRuntime(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		annotations map[string]string
+		wantErr     bool
+		errContains string
+	}{
+		{
+			name:        "no annotation - valid",
+			annotations: nil,
+			wantErr:     false,
+		},
+		{
+			name:        "empty annotations - valid",
+			annotations: map[string]string{},
+			wantErr:     false,
+		},
+		{
+			name: "gvisor runtime - valid",
+			annotations: map[string]string{
+				SandboxRuntimeAnnotation: SandboxRuntimeGVisor,
+			},
+			wantErr: false,
+		},
+		{
+			name: "firecracker runtime - invalid",
+			annotations: map[string]string{
+				SandboxRuntimeAnnotation: SandboxRuntimeFirecracker,
+			},
+			wantErr:     true,
+			errContains: "sandbox runtime mismatch",
+		},
+		{
+			name: "other runtime - invalid",
+			annotations: map[string]string{
+				SandboxRuntimeAnnotation: "other-runtime",
+			},
+			wantErr:     true,
+			errContains: "sandbox runtime mismatch",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := &specs.Spec{Annotations: tc.annotations}
+			err := ValidateSandboxRuntime(spec)
+			if tc.wantErr {
+				if err == nil {
+					t.Errorf("ValidateSandboxRuntime() = nil, want error containing %q", tc.errContains)
+				} else if !strings.Contains(err.Error(), tc.errContains) {
+					t.Errorf("ValidateSandboxRuntime() = %v, want error containing %q", err, tc.errContains)
+				}
+			} else {
+				if err != nil {
+					t.Errorf("ValidateSandboxRuntime() = %v, want nil", err)
+				}
+			}
+		})
+	}
+}
+
 func TestNvidiaDriverCapabilities(t *testing.T) {
 	testAllowedCapsFlag := "utility,compute,graphics"
 	testAllowedCaps, _, err := nvconf.DriverCapsFromString(testAllowedCapsFlag)

@@ -15,6 +15,8 @@
 package specutils
 
 import (
+	"fmt"
+
 	specs "github.com/opencontainers/runtime-spec/specs-go"
 )
 
@@ -51,6 +53,16 @@ const (
 	// which sandbox the container should be created in when the container
 	// is not the first container in the sandbox.
 	CRIOSandboxIDAnnotation = "io.kubernetes.cri-o.SandboxID"
+
+	// SandboxRuntimeAnnotation is the OCI annotation used to specify the
+	// expected sandbox runtime type. This is used to validate that containers
+	// are created on the correct sandbox server (e.g., gVisor vs Firecracker).
+	SandboxRuntimeAnnotation = "dev.gvisor.spec.sandbox-runtime"
+
+	// SandboxRuntimeGVisor is the sandbox runtime value for gVisor.
+	SandboxRuntimeGVisor = "gvisor"
+	// SandboxRuntimeFirecracker is the sandbox runtime value for Firecracker.
+	SandboxRuntimeFirecracker = "firecracker"
 )
 
 // ContainerType represents the type of container requested by the calling container manager.
@@ -107,4 +119,25 @@ func SandboxID(spec *specs.Spec) (string, bool) {
 		return id, true
 	}
 	return "", false
+}
+
+// SandboxRuntime returns the sandbox runtime specified in the spec annotations.
+// If no annotation is found, it returns an empty string.
+func SandboxRuntime(spec *specs.Spec) string {
+	if spec.Annotations == nil {
+		return ""
+	}
+	return spec.Annotations[SandboxRuntimeAnnotation]
+}
+
+// ValidateSandboxRuntime checks if the sandbox runtime specified in the spec
+// is compatible with gVisor. It returns an error if the spec requests a
+// non-gVisor runtime (e.g., Firecracker), as that would be a mismatch.
+// If no runtime is specified, validation passes (for backwards compatibility).
+func ValidateSandboxRuntime(spec *specs.Spec) error {
+	runtime := SandboxRuntime(spec)
+	if runtime == "" || runtime == SandboxRuntimeGVisor {
+		return nil
+	}
+	return fmt.Errorf("sandbox runtime mismatch: this is a gVisor sandbox server, but the container spec requests %q runtime", runtime)
 }

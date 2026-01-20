@@ -203,6 +203,13 @@ func New(conf *config.Config, args Args) (*Container, error) {
 		return nil, err
 	}
 
+	// Validate that the requested sandbox runtime matches gVisor.
+	// This prevents containers meant for other sandbox runtimes (e.g., Firecracker)
+	// from being accidentally created on a gVisor sandbox server.
+	if err := specutils.ValidateSandboxRuntime(args.Spec); err != nil {
+		return nil, err
+	}
+
 	if err := os.MkdirAll(conf.RootDir, 0711); err != nil {
 		return nil, fmt.Errorf("creating container root directory %q: %v", conf.RootDir, err)
 	}
